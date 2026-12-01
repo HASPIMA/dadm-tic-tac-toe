@@ -48,6 +48,9 @@
     <string name="nickname">Nickname</string>
     <string name="nickname_invalid">Nickname must be between 3 and 20 characters.</string>
     <string name="email_password_required">Enter an email and a password.</string>
+    <string name="password_too_short">Password must be at least 6 characters long.</string>
+    <string name="dont_have_account">Don\'t have an account? Sign up</string>
+    <string name="already_have_account">Already have an account? Sign in</string>
     <string name="guest_games_warning">Signing in to another account will make you lose your active guest games.</string>
 
     <!-- Lobby -->

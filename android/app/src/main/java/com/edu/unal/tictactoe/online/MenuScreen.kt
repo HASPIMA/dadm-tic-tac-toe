@@ -124,6 +124,9 @@ fun MenuScreen(
 
 private enum class AccountMode { Overview, CreateAccount, SignIn }
 
+/** Firebase Auth rejects shorter passwords. */
+private const val MIN_PASSWORD_LENGTH = 6
+
 @Composable
 private fun AccountDialog(
     account: Account?,
@@ -145,6 +148,8 @@ private fun AccountDialog(
         onClearError()
         validationError = when {
             email.isBlank() || password.isEmpty() -> R.string.email_password_required
+            mode == AccountMode.CreateAccount && password.length < MIN_PASSWORD_LENGTH ->
+                R.string.password_too_short
             mode == AccountMode.CreateAccount && nickname.isNotBlank() && nickname.trim().length !in 3..20 ->
                 R.string.nickname_invalid
 
@@ -242,6 +247,23 @@ private fun AccountDialog(
                         }
                         validationError?.let {
                             Text(stringResource(it), color = MaterialTheme.colorScheme.error)
+                        }
+                        TextButton(
+                            onClick = {
+                                onClearError()
+                                validationError = null
+                                mode = if (mode == AccountMode.SignIn) AccountMode.CreateAccount
+                                else AccountMode.SignIn
+                            },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (mode == AccountMode.SignIn) R.string.dont_have_account
+                                    else R.string.already_have_account
+                                )
+                            )
                         }
                     }
                 }
