@@ -145,15 +145,17 @@ private fun AccountDialog(
         onClearError()
         validationError = when {
             email.isBlank() || password.isEmpty() -> R.string.email_password_required
-            mode == AccountMode.CreateAccount && nickname.trim().length !in 3..20 ->
+            mode == AccountMode.CreateAccount && nickname.isNotBlank() && nickname.trim().length !in 3..20 ->
                 R.string.nickname_invalid
 
             else -> null
         }
         if (validationError != null) return
         when (mode) {
-            AccountMode.CreateAccount ->
-                accountViewModel.createAccount(email, password, nickname, onDismiss)
+            AccountMode.CreateAccount -> {
+                val effectiveName = nickname.trim().ifEmpty { email.substringBefore('@') }
+                accountViewModel.createAccount(email, password, effectiveName, onDismiss)
+            }
 
             AccountMode.SignIn -> accountViewModel.signIn(email, password, onDismiss)
             AccountMode.Overview -> {}

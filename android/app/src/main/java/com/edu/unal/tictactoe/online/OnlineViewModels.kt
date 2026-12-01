@@ -70,12 +70,20 @@ class AccountViewModel : OnlineViewModel() {
     val account: StateFlow<Account?> = repository.account
         .stateIn(viewModelScope, SharingStarted.Eagerly, repository.currentAccount())
 
-    /** Nickname for signed-in accounts, `Guest-xxxx` otherwise (or without profile). */
+    /** Display name taken from account info (profile nickname, Auth displayName, email, or fallback). */
     val displayName: StateFlow<String?> = account.flatMapLatest { account ->
         if (account == null) flowOf(null)
-        else repository.nickname(account.uid)
-            .map { it ?: guestName(account.uid) }
-            .catch { emit(guestName(account.uid)) }
+        else {
+            val accountInfoName = account.displayName?.takeIf { it.isNotBlank() }
+                ?: account.email?.substringBefore('@')?.takeIf { it.isNotBlank() }
+                ?: guestName(account.uid)
+
+            repository.nickname(account.uid)
+                .map { firestoreNickname ->
+                    firestoreNickname?.takeIf { it.isNotBlank() } ?: accountInfoName
+                }
+                .catch { emit(accountInfoName) }
+        }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun createAccount(email: String, password: String, nickname: String, onDone: () -> Unit) =

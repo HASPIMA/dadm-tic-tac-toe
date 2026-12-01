@@ -2,6 +2,7 @@ package com.edu.unal.tictactoe.online
 
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.Filter
@@ -38,36 +39,52 @@ class GameRepository(
     }.distinctUntilChanged()
 
     fun currentAccount(): Account? = auth.currentUser?.let {
-        Account(uid = it.uid, isAnonymous = it.isAnonymous, email = it.email)
+        Account(
+            uid = it.uid,
+            isAnonymous = it.isAnonymous,
+            email = it.email,
+            displayName = it.displayName,
+        )
     }
 
-    /** Creates a new email account and sets nickname. */
+    /** Creates a new email account and sets display name from account info / nickname. */
     suspend fun createAccount(email: String, password: String, nickname: String) {
         auth.createUserWithEmailAndPassword(email, password).await()
         val user = checkNotNull(auth.currentUser)
+        val nameToSet = nickname.trim().ifEmpty { email.substringBefore('@') }
+        runCatching {
+            user.updateProfile(UserProfileChangeRequest.Builder().setDisplayName(nameToSet).build()).await()
+        }
         user.getIdToken(true).await()
-        call("setNickname", mapOf("nickname" to nickname))
+        call("setNickname", mapOf("nickname" to nameToSet.take(20)))
     }
 
-    /** Signs in to an existing email account. */
+    /** Signs in to an existing email account and syncs display name if needed. */
     suspend fun signIn(email: String, password: String) {
         auth.signInWithEmailAndPassword(email, password).await()
+        val user = auth.currentUser ?: return
+        val nameToSync = user.displayName?.takeIf { it.isNotBlank() }
+            ?: user.email?.substringBefore('@')?.takeIf { it.isNotBlank() }
+        if (!nameToSync.isNullOrBlank()) {
+            runCatching { call("setNickname", mapOf("nickname" to nameToSync.take(20))) }
+        }
     }
 
-    /** Signs in with Google ID token credential. */
+    /** Signs in with Google ID token credential and syncs account display name. */
     suspend fun signInWithGoogle(idToken: String) {
         val googleCredential = GoogleAuthProvider.getCredential(idToken, null)
         auth.signInWithCredential(googleCredential).await()
         val currentUser = auth.currentUser
         currentUser?.getIdToken(true)?.await()
-        val googleName = currentUser?.displayName
-        if (!googleName.isNullOrBlank()) {
-            runCatching { call("setNickname", mapOf("nickname" to googleName.take(20))) }
+        val accountName = currentUser?.displayName?.takeIf { it.isNotBlank() }
+            ?: currentUser?.email?.substringBefore('@')?.takeIf { it.isNotBlank() }
+        if (!accountName.isNullOrBlank()) {
+            runCatching { call("setNickname", mapOf("nickname" to accountName.take(20))) }
         }
     }
 
     /** Signs out the current user. */
-    suspend fun signOut() {
+    fun signOut() {
         auth.signOut()
     }
 

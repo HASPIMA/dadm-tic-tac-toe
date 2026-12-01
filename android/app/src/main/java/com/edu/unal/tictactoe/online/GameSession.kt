@@ -3,11 +3,12 @@ package com.edu.unal.tictactoe.online
 import com.edu.unal.tictactoe.TicTacToeGame
 import com.google.firebase.firestore.DocumentSnapshot
 
-/** Signed-in Firebase user, anonymous (guest) or email/password. */
+/** Signed-in Firebase user account. */
 data class Account(
     val uid: String,
     val isAnonymous: Boolean,
     val email: String?,
+    val displayName: String? = null,
 )
 
 /**
@@ -66,5 +67,5 @@ data class GameSession(
     }
 }
 
-/** Name shown for users without a profile: `Guest-` plus 4 uid characters. */
-fun guestName(uid: String): String = "Guest-${uid.take(4)}"
+/** Name shown for users without a custom nickname: `Player-` plus 4 uid characters. */
+fun guestName(uid: String): String = "Player-${uid.take(4)}"
