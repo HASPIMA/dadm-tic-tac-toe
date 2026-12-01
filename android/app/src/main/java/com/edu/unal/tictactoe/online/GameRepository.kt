@@ -1,7 +1,7 @@
 package com.edu.unal.tictactoe.online
 
-import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.Filter
@@ -41,28 +41,34 @@ class GameRepository(
         Account(uid = it.uid, isAnonymous = it.isAnonymous, email = it.email)
     }
 
-    suspend fun signInAsGuest() {
-        auth.signInAnonymously().await()
-    }
-
-    /** Turns the current guest into an email account, keeping its uid. */
+    /** Creates a new email account and sets nickname. */
     suspend fun createAccount(email: String, password: String, nickname: String) {
+        auth.createUserWithEmailAndPassword(email, password).await()
         val user = checkNotNull(auth.currentUser)
-        user.linkWithCredential(EmailAuthProvider.getCredential(email, password)).await()
-        // Refresh the token so the backend sees the email provider, not anonymous.
         user.getIdToken(true).await()
         call("setNickname", mapOf("nickname" to nickname))
     }
 
-    /** Switches to an existing email account. The current guest is lost. */
+    /** Signs in to an existing email account. */
     suspend fun signIn(email: String, password: String) {
         auth.signInWithEmailAndPassword(email, password).await()
     }
 
-    /** Signs out and continues as a brand-new guest. */
+    /** Signs in with Google ID token credential. */
+    suspend fun signInWithGoogle(idToken: String) {
+        val googleCredential = GoogleAuthProvider.getCredential(idToken, null)
+        auth.signInWithCredential(googleCredential).await()
+        val currentUser = auth.currentUser
+        currentUser?.getIdToken(true)?.await()
+        val googleName = currentUser?.displayName
+        if (!googleName.isNullOrBlank()) {
+            runCatching { call("setNickname", mapOf("nickname" to googleName.take(20))) }
+        }
+    }
+
+    /** Signs out the current user. */
     suspend fun signOut() {
         auth.signOut()
-        signInAsGuest()
     }
 
     // endregion

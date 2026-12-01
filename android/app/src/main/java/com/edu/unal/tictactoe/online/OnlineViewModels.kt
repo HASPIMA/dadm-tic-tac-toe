@@ -1,11 +1,20 @@
 package com.edu.unal.tictactoe.online
 
+import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.edu.unal.tictactoe.TicTacToeGame
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import java.security.MessageDigest
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -61,39 +70,13 @@ class AccountViewModel : OnlineViewModel() {
     val account: StateFlow<Account?> = repository.account
         .stateIn(viewModelScope, SharingStarted.Eagerly, repository.currentAccount())
 
-    /** Nickname for email accounts, `Guest-xxxx` otherwise (or without profile). */
+    /** Nickname for signed-in accounts, `Guest-xxxx` otherwise (or without profile). */
     val displayName: StateFlow<String?> = account.flatMapLatest { account ->
-        when {
-            account == null -> flowOf(null)
-            account.isAnonymous -> flowOf(guestName(account.uid))
-            else -> repository.nickname(account.uid)
-                .map { it ?: guestName(account.uid) }
-                .catch { emit(guestName(account.uid)) }
-        }
+        if (account == null) flowOf(null)
+        else repository.nickname(account.uid)
+            .map { it ?: guestName(account.uid) }
+            .catch { emit(guestName(account.uid)) }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
-
-    /** Whether the current guest would lose active games by signing in. */
-    var guestHasActiveGames by mutableStateOf(false)
-        private set
-
-    init {
-        ensureSignedIn()
-    }
-
-    /** Signs in anonymously when nobody is signed in. */
-    fun ensureSignedIn() {
-        if (repository.currentAccount() == null) launchCall { repository.signInAsGuest() }
-    }
-
-    fun refreshGuestHasActiveGames() {
-        val account = account.value ?: return
-        guestHasActiveGames = false
-        if (!account.isAnonymous) return
-        viewModelScope.launch {
-            guestHasActiveGames = runCatching { repository.hasActiveGames(account.uid) }
-                .getOrDefault(false)
-        }
-    }
 
     fun createAccount(email: String, password: String, nickname: String, onDone: () -> Unit) =
         launchCall {
@@ -104,6 +87,46 @@ class AccountViewModel : OnlineViewModel() {
     fun signIn(email: String, password: String, onDone: () -> Unit) = launchCall {
         repository.signIn(email.trim(), password)
         onDone()
+    }
+
+    fun signInWithGoogle(context: Context, onDone: () -> Unit) = launchCall {
+        val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+        val webClientId = if (resId != 0) context.getString(resId) else null
+
+        if (webClientId.isNullOrBlank()) {
+            report(IllegalStateException("Google Web Client ID (default_web_client_id) not found. Ensure google-services.json is added to the app module."))
+            return@launchCall
+        }
+
+        val credentialManager = CredentialManager.create(context)
+        val rawNonce = UUID.randomUUID().toString()
+        val bytes = MessageDigest.getInstance("SHA-256").digest(rawNonce.toByteArray())
+        val hashedNonce = bytes.joinToString("") { "%02x".format(it) }
+
+        val googleIdOption = GetGoogleIdOption.Builder()
+            .setFilterByAuthorizedAccounts(false)
+            .setServerClientId(webClientId)
+            .setNonce(hashedNonce)
+            .build()
+
+        val request = GetCredentialRequest.Builder()
+            .addCredentialOption(googleIdOption)
+            .build()
+
+        val result = try {
+            credentialManager.getCredential(context = context, request = request)
+        } catch (e: GetCredentialCancellationException) {
+            return@launchCall
+        }
+
+        val credential = result.credential
+        if (credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+            val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
+            repository.signInWithGoogle(googleIdTokenCredential.idToken)
+            onDone()
+        } else {
+            report(IllegalStateException("Unsupported credential type received."))
+        }
     }
 
     fun signOut(onDone: () -> Unit) = launchCall {

@@ -33,6 +33,7 @@
     <string name="menu_account">Account</string>
     <string name="playing_as">Playing as %1$s</string>
     <string name="signing_in">Signing in…</string>
+    <string name="not_signed_in">Not signed in. Sign in to play online.</string>
 
     <!-- Account -->
     <string name="account_title">Account</string>
@@ -40,6 +41,7 @@
     <string name="account_signed_in">Signed in as %1$s (%2$s).</string>
     <string name="create_account">Create account</string>
     <string name="sign_in">Sign in</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
     <string name="sign_out">Sign out</string>
     <string name="email">Email</string>
     <string name="password">Password</string>

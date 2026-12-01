@@ -30,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -140,6 +141,7 @@ private fun AccountDialog(
     var password by rememberSaveable { mutableStateOf("") }
     var nickname by rememberSaveable { mutableStateOf("") }
     var validationError by rememberSaveable { mutableStateOf<Int?>(null) }
+    val context = LocalContext.current
     val busy = accountViewModel.busy
 
     LaunchedEffect(account.uid) {
@@ -196,6 +198,11 @@ private fun AccountDialog(
                         )
                         if (account.isAnonymous) {
                             Button(
+                                onClick = { accountViewModel.signInWithGoogle(context, onDismiss) },
+                                enabled = !busy,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(stringResource(R.string.sign_in_with_google)) }
+                            OutlinedButton(
                                 onClick = { mode = AccountMode.CreateAccount },
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text(stringResource(R.string.create_account)) }
@@ -218,6 +225,13 @@ private fun AccountDialog(
                                 stringResource(R.string.guest_games_warning),
                                 color = MaterialTheme.colorScheme.error
                             )
+                        }
+                        if (mode == AccountMode.SignIn) {
+                            Button(
+                                onClick = { accountViewModel.signInWithGoogle(context, onDismiss) },
+                                enabled = !busy,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(stringResource(R.string.sign_in_with_google)) }
                         }
                         OutlinedTextField(
                             value = email,
