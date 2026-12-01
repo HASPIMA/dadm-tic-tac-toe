@@ -30,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -77,26 +78,28 @@ fun MenuScreen(
                 Text(stringResource(R.string.menu_vs_computer))
             }
             Button(
-                onClick = onPlayOnline,
-                enabled = account != null,
+                onClick = {
+                    if (account != null) {
+                        onPlayOnline()
+                    } else {
+                        showAccountDialog = true
+                    }
+                },
                 modifier = buttonModifier
             ) {
                 Text(stringResource(R.string.menu_online))
             }
             OutlinedButton(
                 onClick = { showAccountDialog = true },
-                enabled = account != null,
                 modifier = buttonModifier
             ) {
                 Text(stringResource(R.string.menu_account))
             }
 
             if (account == null) {
-                Text(stringResource(R.string.signing_in))
-                if (!accountViewModel.busy) {
-                    TextButton(onClick = accountViewModel::ensureSignedIn) {
-                        Text(stringResource(R.string.retry))
-                    }
+                Text(stringResource(R.string.not_signed_in))
+                TextButton(onClick = { showAccountDialog = true }) {
+                    Text(stringResource(R.string.sign_in))
                 }
             } else {
                 displayName?.let { Text(stringResource(R.string.playing_as, it)) }
@@ -104,10 +107,9 @@ fun MenuScreen(
         }
     }
 
-    val currentAccount = account
-    if (showAccountDialog && currentAccount != null) {
+    if (showAccountDialog) {
         AccountDialog(
-            account = currentAccount,
+            account = account,
             displayName = displayName.orEmpty(),
             accountViewModel = accountViewModel,
             error = accountError,
@@ -122,43 +124,43 @@ fun MenuScreen(
 
 private enum class AccountMode { Overview, CreateAccount, SignIn }
 
-/**
- * Guests can create an account (keeping their uid and games) or sign in to an
- * existing one; email users can sign out, going back to a new guest.
- */
+/** Firebase Auth rejects shorter passwords. */
+private const val MIN_PASSWORD_LENGTH = 6
+
 @Composable
 private fun AccountDialog(
-    account: Account,
+    account: Account?,
     displayName: String,
     accountViewModel: AccountViewModel,
     error: String?,
     onClearError: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var mode by rememberSaveable { mutableStateOf(AccountMode.Overview) }
+    var mode by rememberSaveable { mutableStateOf(if (account == null) AccountMode.SignIn else AccountMode.Overview) }
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var nickname by rememberSaveable { mutableStateOf("") }
     var validationError by rememberSaveable { mutableStateOf<Int?>(null) }
+    val context = LocalContext.current
     val busy = accountViewModel.busy
-
-    LaunchedEffect(account.uid) {
-        accountViewModel.refreshGuestHasActiveGames()
-    }
 
     fun submit() {
         onClearError()
         validationError = when {
             email.isBlank() || password.isEmpty() -> R.string.email_password_required
-            mode == AccountMode.CreateAccount && nickname.trim().length !in 3..20 ->
+            mode == AccountMode.CreateAccount && password.length < MIN_PASSWORD_LENGTH ->
+                R.string.password_too_short
+            mode == AccountMode.CreateAccount && nickname.isNotBlank() && nickname.trim().length !in 3..20 ->
                 R.string.nickname_invalid
 
             else -> null
         }
         if (validationError != null) return
         when (mode) {
-            AccountMode.CreateAccount ->
-                accountViewModel.createAccount(email, password, nickname, onDismiss)
+            AccountMode.CreateAccount -> {
+                val effectiveName = nickname.trim().ifEmpty { email.substringBefore('@') }
+                accountViewModel.createAccount(email, password, effectiveName, onDismiss)
+            }
 
             AccountMode.SignIn -> accountViewModel.signIn(email, password, onDismiss)
             AccountMode.Overview -> {}
@@ -183,19 +185,27 @@ private fun AccountDialog(
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 when (mode) {
                     AccountMode.Overview -> {
-                        Text(
-                            if (account.isAnonymous) {
-                                stringResource(R.string.account_guest, displayName)
-                            } else {
+                        if (account != null) {
+                            Text(
                                 stringResource(
                                     R.string.account_signed_in,
                                     displayName,
                                     account.email.orEmpty()
                                 )
-                            }
-                        )
-                        if (account.isAnonymous) {
+                            )
+                            OutlinedButton(
+                                onClick = { accountViewModel.signOut(onDismiss) },
+                                enabled = !busy,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(stringResource(R.string.sign_out)) }
+                        } else {
+                            Text(stringResource(R.string.not_signed_in))
                             Button(
+                                onClick = { accountViewModel.signInWithGoogle(context, onDismiss) },
+                                enabled = !busy,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(stringResource(R.string.sign_in_with_google)) }
+                            OutlinedButton(
                                 onClick = { mode = AccountMode.CreateAccount },
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text(stringResource(R.string.create_account)) }
@@ -203,22 +213,15 @@ private fun AccountDialog(
                                 onClick = { mode = AccountMode.SignIn },
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text(stringResource(R.string.sign_in)) }
-                        } else {
-                            OutlinedButton(
-                                onClick = { accountViewModel.signOut(onDismiss) },
-                                enabled = !busy,
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text(stringResource(R.string.sign_out)) }
                         }
                     }
 
                     AccountMode.CreateAccount, AccountMode.SignIn -> {
-                        if (mode == AccountMode.SignIn && accountViewModel.guestHasActiveGames) {
-                            Text(
-                                stringResource(R.string.guest_games_warning),
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
+                        Button(
+                            onClick = { accountViewModel.signInWithGoogle(context, onDismiss) },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(stringResource(R.string.sign_in_with_google)) }
                         OutlinedTextField(
                             value = email,
                             onValueChange = { email = it },
@@ -245,6 +248,23 @@ private fun AccountDialog(
                         validationError?.let {
                             Text(stringResource(it), color = MaterialTheme.colorScheme.error)
                         }
+                        TextButton(
+                            onClick = {
+                                onClearError()
+                                validationError = null
+                                mode = if (mode == AccountMode.SignIn) AccountMode.CreateAccount
+                                else AccountMode.SignIn
+                            },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (mode == AccountMode.SignIn) R.string.dont_have_account
+                                    else R.string.already_have_account
+                                )
+                            )
+                        }
                     }
                 }
             }
@@ -264,7 +284,7 @@ private fun AccountDialog(
         dismissButton = {
             TextButton(
                 onClick = {
-                    if (mode == AccountMode.Overview) {
+                    if (mode == AccountMode.Overview || account == null) {
                         onDismiss()
                     } else {
                         onClearError()
@@ -274,7 +294,7 @@ private fun AccountDialog(
             ) {
                 Text(
                     stringResource(
-                        if (mode == AccountMode.Overview) R.string.close else R.string.cancel
+                        if (mode == AccountMode.Overview || account == null) R.string.close else R.string.cancel
                     )
                 )
             }

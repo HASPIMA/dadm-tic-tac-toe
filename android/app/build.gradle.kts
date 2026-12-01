@@ -71,6 +71,10 @@ dependencies {
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.functions)
 
+    implementation(libs.androidx.cred)
+    implementation(libs.androidx.cred.play.services)
+    implementation(libs.google.identity)
+
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.runtime)
