@@ -78,26 +78,28 @@ fun MenuScreen(
                 Text(stringResource(R.string.menu_vs_computer))
             }
             Button(
-                onClick = onPlayOnline,
-                enabled = account != null,
+                onClick = {
+                    if (account != null) {
+                        onPlayOnline()
+                    } else {
+                        showAccountDialog = true
+                    }
+                },
                 modifier = buttonModifier
             ) {
                 Text(stringResource(R.string.menu_online))
             }
             OutlinedButton(
                 onClick = { showAccountDialog = true },
-                enabled = account != null,
                 modifier = buttonModifier
             ) {
                 Text(stringResource(R.string.menu_account))
             }
 
             if (account == null) {
-                Text(stringResource(R.string.signing_in))
-                if (!accountViewModel.busy) {
-                    TextButton(onClick = accountViewModel::ensureSignedIn) {
-                        Text(stringResource(R.string.retry))
-                    }
+                Text(stringResource(R.string.not_signed_in))
+                TextButton(onClick = { showAccountDialog = true }) {
+                    Text(stringResource(R.string.sign_in))
                 }
             } else {
                 displayName?.let { Text(stringResource(R.string.playing_as, it)) }
@@ -105,10 +107,9 @@ fun MenuScreen(
         }
     }
 
-    val currentAccount = account
-    if (showAccountDialog && currentAccount != null) {
+    if (showAccountDialog) {
         AccountDialog(
-            account = currentAccount,
+            account = account,
             displayName = displayName.orEmpty(),
             accountViewModel = accountViewModel,
             error = accountError,
@@ -123,30 +124,22 @@ fun MenuScreen(
 
 private enum class AccountMode { Overview, CreateAccount, SignIn }
 
-/**
- * Guests can create an account (keeping their uid and games) or sign in to an
- * existing one; email users can sign out, going back to a new guest.
- */
 @Composable
 private fun AccountDialog(
-    account: Account,
+    account: Account?,
     displayName: String,
     accountViewModel: AccountViewModel,
     error: String?,
     onClearError: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var mode by rememberSaveable { mutableStateOf(AccountMode.Overview) }
+    var mode by rememberSaveable { mutableStateOf(if (account == null) AccountMode.SignIn else AccountMode.Overview) }
     var email by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var nickname by rememberSaveable { mutableStateOf("") }
     var validationError by rememberSaveable { mutableStateOf<Int?>(null) }
     val context = LocalContext.current
     val busy = accountViewModel.busy
-
-    LaunchedEffect(account.uid) {
-        accountViewModel.refreshGuestHasActiveGames()
-    }
 
     fun submit() {
         onClearError()
@@ -185,18 +178,21 @@ private fun AccountDialog(
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 when (mode) {
                     AccountMode.Overview -> {
-                        Text(
-                            if (account.isAnonymous) {
-                                stringResource(R.string.account_guest, displayName)
-                            } else {
+                        if (account != null) {
+                            Text(
                                 stringResource(
                                     R.string.account_signed_in,
                                     displayName,
                                     account.email.orEmpty()
                                 )
-                            }
-                        )
-                        if (account.isAnonymous) {
+                            )
+                            OutlinedButton(
+                                onClick = { accountViewModel.signOut(onDismiss) },
+                                enabled = !busy,
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(stringResource(R.string.sign_out)) }
+                        } else {
+                            Text(stringResource(R.string.not_signed_in))
                             Button(
                                 onClick = { accountViewModel.signInWithGoogle(context, onDismiss) },
                                 enabled = !busy,
@@ -210,29 +206,15 @@ private fun AccountDialog(
                                 onClick = { mode = AccountMode.SignIn },
                                 modifier = Modifier.fillMaxWidth()
                             ) { Text(stringResource(R.string.sign_in)) }
-                        } else {
-                            OutlinedButton(
-                                onClick = { accountViewModel.signOut(onDismiss) },
-                                enabled = !busy,
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text(stringResource(R.string.sign_out)) }
                         }
                     }
 
                     AccountMode.CreateAccount, AccountMode.SignIn -> {
-                        if (mode == AccountMode.SignIn && accountViewModel.guestHasActiveGames) {
-                            Text(
-                                stringResource(R.string.guest_games_warning),
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
-                        if (mode == AccountMode.SignIn) {
-                            Button(
-                                onClick = { accountViewModel.signInWithGoogle(context, onDismiss) },
-                                enabled = !busy,
-                                modifier = Modifier.fillMaxWidth()
-                            ) { Text(stringResource(R.string.sign_in_with_google)) }
-                        }
+                        Button(
+                            onClick = { accountViewModel.signInWithGoogle(context, onDismiss) },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(stringResource(R.string.sign_in_with_google)) }
                         OutlinedTextField(
                             value = email,
                             onValueChange = { email = it },
@@ -278,7 +260,7 @@ private fun AccountDialog(
         dismissButton = {
             TextButton(
                 onClick = {
-                    if (mode == AccountMode.Overview) {
+                    if (mode == AccountMode.Overview || account == null) {
                         onDismiss()
                     } else {
                         onClearError()
@@ -288,7 +270,7 @@ private fun AccountDialog(
             ) {
                 Text(
                     stringResource(
-                        if (mode == AccountMode.Overview) R.string.close else R.string.cancel
+                        if (mode == AccountMode.Overview || account == null) R.string.close else R.string.cancel
                     )
                 )
             }
