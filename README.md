@@ -4,6 +4,9 @@
 
 - [TicTacToe](#tictactoe)
   - [Table of contents](#table-of-contents)
+  - [Android app](#android-app)
+    - [Signing in](#signing-in)
+    - [Firebase setup](#firebase-setup)
   - [Backend](#backend)
     - [Prerequisites](#prerequisites)
     - [Testing locally](#testing-locally)
@@ -12,6 +15,34 @@
       - [Running the emulators](#running-the-emulators)
       - [Running the Android app against the local backend](#running-the-android-app-against-the-local-backend)
     - [Deploying](#deploying)
+
+## Android app
+
+The app lives in [`android/`](android/). Playing against the computer works offline and without an account. Online play needs a signed-in user.
+
+### Signing in
+
+Open **Account** from the main menu, or tap **Online** while signed out. The dialog offers two sign-in methods:
+
+- **Google**: uses the Credential Manager account picker.
+- **Email and password**: sign in to an existing account, or tap *Don't have an account? Sign up* to create one. New passwords need at least 6 characters. The nickname is optional; it defaults to the part of the email before the `@`.
+
+Guest (anonymous) sign-in is no longer offered.
+
+Your nickname is what opponents see. It comes from, in order: the nickname stored in `/users/{uid}`, the account's display name (your Google name, or the nickname you chose at sign-up), and the email address before the `@`. The app saves it through the `setNickname` function every time you sign in.
+
+### Firebase setup
+
+1. In the Firebase console, under *Authentication → Sign-in method*, enable the **Google** and **Email/Password** providers.
+2. Google sign-in only works for apps whose signing certificate is registered. Print the SHA-1 fingerprint of your debug key:
+
+   ```sh
+   cd android
+   ./gradlew signingReport
+   ```
+
+   Add it under *Project settings → Your apps → Android app → SHA certificate fingerprints*. Each developer machine has its own debug key, so each one needs its fingerprint added.
+3. Download `google-services.json` from the same page and save it as `android/app/google-services.json`. It's git-ignored. Download it again after adding a fingerprint, because the app reads the Google client ID (`default_web_client_id`) from it.
 
 ## Backend
 
@@ -127,8 +158,8 @@ Debug builds can talk to the emulators instead of the production project. This i
 
    The app remembers its signed-in user and caches Firestore data on the device. A user from production, or from an earlier emulator run, doesn't exist in the current emulator.
 
-4. **Play against yourself.** An online game needs two users, so run the app on two devices at once, for example two Android emulators or an emulator and a phone. Each install signs in as a different guest. Open the Emulator UI at <http://127.0.0.1:4000> to watch what happens:
-   - **Authentication** tab: the anonymous and email users.
+4. **Play against yourself.** An online game needs two users, so run the app on two devices at once, for example two Android emulators or an emulator and a phone. Sign in with a different account on each device. Email accounts are the quickest to create against the Auth emulator. Open the Emulator UI at <http://127.0.0.1:4000> to watch what happens:
+   - **Authentication** tab: the signed-in users.
    - **Firestore** tab: the `game_sessions` and `users` documents.
    - **Logs** tab: every function call and error.
 
